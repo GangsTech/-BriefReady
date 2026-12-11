@@ -1,0 +1,282 @@
+
+import re
+
+
+# Words and phrases that indicate vague requirements
+VAGUE_TERMS = {
+    "modern": "Ask the client to describe the preferred design style.",
+    "simple": "Ask which features or interactions should be kept simple.",
+    "attractive": "Ask for visual references or branding preferences.",
+    "user-friendly": "Ask which user tasks should be easy to complete.",
+    "asap": "Ask for a specific delivery date.",
+    "soon": "Ask for a specific deadline.",
+    "fast": "Ask for a measurable performance expectation.",
+    "secure": "Ask which security requirements are expected.",
+    "scalable": "Ask about expected users, traffic and future growth.",
+    "cheap": "Ask for the available project budget.",
+    "best": "Ask which measurable criteria define the preferred solution.",
+    "easy": "Ask what should be easy and for which users."
+}
+
+
+# Possible requirements that can be explicitly identified
+REQUIREMENT_PATTERNS = {
+    "Website": [
+        r"\bwebsite\b",
+        r"\bweb\s+app(?:lication)?\b"
+    ],
+    "Online ordering": [
+        r"\bonline\s+ordering\b",
+        r"\border\s+online\b"
+    ],
+    "Payment functionality": [
+        r"\bpayment(?:s)?\b",
+        r"\bcheckout\b",
+        r"\bpay\s+online\b"
+    ],
+    "User authentication": [
+        r"\blogin\b",
+        r"\bsign[\s-]?up\b",
+        r"\bauthentication\b"
+    ],
+    "Dashboard": [
+        r"\bdashboard\b"
+    ],
+    "Mobile application": [
+        r"\bmobile\s+app\b",
+        r"\bandroid\s+app\b",
+        r"\bios\s+app\b"
+    ],
+    "Booking functionality": [
+        r"\bbooking\b",
+        r"\breservation\b"
+    ],
+    "Admin panel": [
+        r"\badmin\s+panel\b",
+        r"\badministrator\b"
+    ],
+    "Search functionality": [
+        r"\bsearch\b"
+    ],
+    "Notifications": [
+        r"\bnotifications?\b",
+        r"\balerts?\b"
+    ],
+    "Delivery functionality": [
+        r"\bdelivery\b"
+    ],
+    "Menu": [
+        r"\bmenu\b"
+    ]
+}
+
+
+# Decisions that commonly need clarification
+MISSING_DECISIONS = {
+    "Target audience": [
+        "Who is the target audience?",
+        "Who will use this product?"
+    ],
+    "Budget": [
+        "What is the approved project budget?"
+    ],
+    "Deadline": [
+        "What is the exact delivery date?"
+    ],
+    "Content": [
+        "Who will provide the required text, images and other content?"
+    ],
+    "Design references": [
+        "Are there any design references or brand guidelines?"
+    ],
+    "Payment provider": [
+        "Which payment provider should be used?"
+    ],
+    "Delivery arrangements": [
+        "Should the product support delivery, pickup or both?"
+    ]
+}
+
+
+def find_vague_terms(request):
+    results = []
+
+    for term, suggestion in VAGUE_TERMS.items():
+        pattern = r"\b" + re.escape(term) + r"\b"
+
+        for match in re.finditer(pattern, request, re.IGNORECASE):
+            results.append({
+                "term": match.group(),
+                "quoted_text": match.group(),
+                "reason": suggestion
+            })
+
+    return results
+
+
+def find_confirmed_requirements(request):
+    confirmed = []
+
+    for requirement, patterns in REQUIREMENT_PATTERNS.items():
+        for pattern in patterns:
+            match = re.search(pattern, request, re.IGNORECASE)
+
+            if match:
+                confirmed.append({
+                    "requirement": requirement,
+                    "evidence": match.group()
+                })
+                break
+
+    return confirmed
+
+
+def find_missing_decisions(request):
+    missing = []
+
+    for decision, questions in MISSING_DECISIONS.items():
+        # A decision is only considered missing when there
+        # is no obvious reference to it in the request.
+        keywords = {
+            "Target audience": ["customer", "user", "audience"],
+            "Budget": ["budget", "cost", "price"],
+            "Deadline": ["deadline", "due date", "delivery date"],
+            "Content": ["content", "images", "text", "copy"],
+            "Design references": ["reference", "brand", "design guide"],
+            "Payment provider": ["payment gateway", "stripe", "razorpay"],
+            "Delivery arrangements": ["delivery", "pickup", "pick-up"]
+        }
+
+        mentioned = any(
+            keyword in request.lower()
+            for keyword in keywords[decision]
+        )
+
+        if not mentioned:
+            missing.append({
+                "decision": decision,
+                "question": questions[0]
+            })
+
+    return missing
+
+
+def find_deliverables(confirmed):
+    return [
+        {
+            "item": item["requirement"],
+            "status": "To be completed"
+        }
+        for item in confirmed
+    ]
+
+
+
+def generate_client_questions(vague, missing):
+    questions = []
+    seen = set()
+
+    for item in vague:
+        question = item["reason"]
+
+        if question not in seen:
+            questions.append({
+                "priority": "High",
+                "question": question,
+                "reason": f"Clarify the phrase '{item['term']}'."
+            })
+            seen.add(question)
+
+    for item in missing:
+        question = item["question"]
+
+        if question not in seen:
+            questions.append({
+                "priority": "Medium",
+                "question": question,
+                "reason": (
+                    f"The request does not clearly specify "
+                    f"{item['decision']}."
+                )
+            })
+            seen.add(question)
+
+    return questions
+
+
+
+
+def generate_draft(request, confirmed, vague, missing):
+
+    lines = [
+        "PROJECT BRIEF",
+        "",
+        "1. ORIGINAL CLIENT REQUEST",
+        f'"{request}"',
+        "",
+        "2. CONFIRMED REQUIREMENTS"
+    ]
+
+    if confirmed:
+        for item in confirmed:
+            lines.append(
+                f"- {item['requirement']} "
+                f'(Evidence: "{item["evidence"]}")'
+            )
+    else:
+        lines.append("- No explicit requirements identified.")
+
+    lines.extend([
+        "",
+        "3. UNCLEAR REQUIREMENTS"
+    ])
+
+    if vague:
+        for item in vague:
+            lines.append(
+                f'- "{item["quoted_text"]}": {item["reason"]}'
+            )
+    else:
+        lines.append("- No obvious vague terms detected.")
+
+    lines.extend([
+        "",
+        "4. DECISIONS TO BE CONFIRMED"
+    ])
+
+    if missing:
+        for item in missing:
+            lines.append(
+                f"- {item['decision']}: To be confirmed"
+            )
+    else:
+        lines.append("- No additional decisions identified.")
+
+    return "\n".join(lines)
+
+
+
+def analyze_request(request):
+    confirmed = find_confirmed_requirements(request)
+    vague = find_vague_terms(request)
+    missing = find_missing_decisions(request)
+
+    deliverables = find_deliverables(confirmed)
+    questions = generate_client_questions(vague, missing)
+
+    draft = generate_draft(
+    request,
+    confirmed,
+    vague,
+    missing
+)
+
+    return {
+        "original_request": request,
+        "confirmed_requirements": confirmed,
+        "unclear_requirements": vague,
+        "missing_decisions": missing,
+        "deliverables_checklist": deliverables,
+        "client_questions": questions,
+        "editable_brief": draft
+    }
