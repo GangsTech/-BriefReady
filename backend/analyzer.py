@@ -172,11 +172,21 @@ def find_deliverables(confirmed):
 
 
 
+
 def generate_client_questions(vague, missing):
     questions = []
     seen = set()
 
+    vague_deadline_terms = [
+        item["term"].lower()
+        for item in vague
+        if item["term"].lower() in ("asap", "soon")
+    ]
+
     for item in vague:
+        if item["term"].lower() in ("asap", "soon"):
+            continue
+
         question = item["reason"]
 
         if question not in seen:
@@ -191,17 +201,24 @@ def generate_client_questions(vague, missing):
         question = item["question"]
 
         if question not in seen:
+            is_deadline = item["decision"] == "Deadline"
+
+            reason = (
+                "The request uses vague timing such as "
+                "'ASAP' or 'soon'. Please confirm a specific date."
+                if is_deadline and vague_deadline_terms
+                else f"The request does not clearly specify {item['decision']}."
+            )
+
             questions.append({
-                "priority": "Medium",
+                "priority": "High" if is_deadline else "Medium",
                 "question": question,
-                "reason": (
-                    f"The request does not clearly specify "
-                    f"{item['decision']}."
-                )
+                "reason": reason
             })
             seen.add(question)
 
     return questions
+
 
 
 
