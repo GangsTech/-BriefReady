@@ -292,24 +292,36 @@ def find_confirmed_requirements(request):
 
 
 
+
 def find_missing_decisions(request):
     missing = []
+    request_lower = request.lower()
+
+    # Check whether payment functionality is excluded
+    payment_excluded = bool(re.search(
+        r"\b(?:exclude|excluded|without|no|not include|do not include)\b"
+        r"[\s\w-]{0,40}\bpayments?\b",
+        request_lower
+    ))
+
+    keywords = {
+        "Target audience": ["customer", "user", "audience"],
+        "Budget": ["budget", "cost", "price"],
+        "Deadline": ["deadline", "due date", "delivery date"],
+        "Content": ["content", "images", "text", "copy"],
+        "Design references": ["reference", "brand", "design guide"],
+        "Payment provider": ["payment gateway", "stripe", "razorpay"],
+        "Delivery arrangements": ["delivery", "pickup", "pick-up"]
+    }
 
     for decision, questions in MISSING_DECISIONS.items():
-        # A decision is only considered missing when there
-        # is no obvious reference to it in the request.
-        keywords = {
-            "Target audience": ["customer", "user", "audience"],
-            "Budget": ["budget", "cost", "price"],
-            "Deadline": ["deadline", "due date", "delivery date"],
-            "Content": ["content", "images", "text", "copy"],
-            "Design references": ["reference", "brand", "design guide"],
-            "Payment provider": ["payment gateway", "stripe", "razorpay"],
-            "Delivery arrangements": ["delivery", "pickup", "pick-up"]
-        }
+
+        # Skip payment questions if payment is excluded
+        if decision == "Payment provider" and payment_excluded:
+            continue
 
         mentioned = any(
-            keyword in request.lower()
+            keyword in request_lower
             for keyword in keywords[decision]
         )
 
@@ -320,6 +332,7 @@ def find_missing_decisions(request):
             })
 
     return missing
+
 
 
 def find_deliverables(confirmed):
