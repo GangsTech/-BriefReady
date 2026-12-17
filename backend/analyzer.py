@@ -173,6 +173,7 @@ def find_deliverables(confirmed):
 
 
 
+
 def generate_client_questions(vague, missing):
     questions = []
     seen = set()
@@ -183,7 +184,7 @@ def generate_client_questions(vague, missing):
         if item["term"].lower() in ("asap", "soon")
     ]
 
-    for item in vague:
+    for index, item in enumerate(vague):
         if item["term"].lower() in ("asap", "soon"):
             continue
 
@@ -191,6 +192,9 @@ def generate_client_questions(vague, missing):
 
         if question not in seen:
             questions.append({
+                "id": f"vague_{index}",
+                "type": "vague",
+                "field": item["term"],
                 "priority": "High",
                 "question": question,
                 "reason": f"Clarify the phrase '{item['term']}'."
@@ -211,6 +215,9 @@ def generate_client_questions(vague, missing):
             )
 
             questions.append({
+                "id": f"missing_{item['decision'].lower().replace(' ', '_')}",
+                "type": "missing",
+                "field": item["decision"],
                 "priority": "High" if is_deadline else "Medium",
                 "question": question,
                 "reason": reason
@@ -218,6 +225,7 @@ def generate_client_questions(vague, missing):
             seen.add(question)
 
     return questions
+
 
 
 
@@ -273,6 +281,7 @@ def generate_draft(request, confirmed, vague, missing):
 
 
 
+
 def analyze_request(request):
     confirmed = find_confirmed_requirements(request)
     vague = find_vague_terms(request)
@@ -282,11 +291,11 @@ def analyze_request(request):
     questions = generate_client_questions(vague, missing)
 
     draft = generate_draft(
-    request,
-    confirmed,
-    vague,
-    missing
-)
+        request,
+        confirmed,
+        vague,
+        missing
+    )
 
     return {
         "original_request": request,
@@ -297,3 +306,181 @@ def analyze_request(request):
         "client_questions": questions,
         "editable_brief": draft
     }
+
+
+def apply_clarifications(request, answers):
+
+    if not isinstance(answers, dict):
+        raise ValueError("Answers must be provided as an object.")
+
+    if len(answers) > 30:
+        raise ValueError("Too many clarification answers.")
+
+    original = analyze_request(request)
+
+    valid_questions = {
+        item["id"]: item
+        for item in original["client_questions"]
+    }
+
+    if set(answers) - set(valid_questions):
+        raise ValueError("One or more question IDs are invalid.")
+
+    confirmed_answers = []
+    unanswered_questions = []
+
+    for question in original["client_questions"]:
+        question_id = question["id"]
+        answer = answers.get(question_id, "")
+
+        if not isinstance(answer, str):
+            raise ValueError(
+                f"Answer for {question_id} must be text."
+            )
+
+        answer = answer.strip()
+
+        if len(answer) > 1000:
+            raise ValueError(
+                f"Answer for {question_id} is too long."
+            )
+
+        if answer:
+            confirmed_answers.append({
+                "id": question_id,
+                "field": question["field"],
+                "answer": answer
+            })
+        else:
+            unanswered_questions.append(question)
+
+    answered_fields = {
+        item["field"] for item in confirmed_answers
+    }
+
+    # Remove answered decisions from the original draft.
+    lines = original["editable_brief"].splitlines()
+    filtered_lines = []
+
+    for line in lines:
+        if line.startswith("- ") and ": To be confirmed" in line:
+            field = line[2:].split(": To be confirmed")[0]
+
+            if field in answered_fields:
+                continue
+
+        filtered_lines.append(line)
+
+    updated_brief = "\n".join(filtered_lines)
+
+    updated_brief += "\n\n5. CLIENT CLARIFICATION RESPONSES"
+
+    if confirmed_answers:
+        for item in confirmed_answers:
+            updated_brief += (
+                f"\n- {item['field']}: {item['answer']}"
+            )
+    else:
+        updated_brief += "\n- No clarification answers provided."
+
+    updated_brief += "\n\n6. STILL TO BE CONFIRMED"
+
+    if unanswered_questions:
+        for item in unanswered_questions:
+            updated_brief += (
+                f"\n- {item['field']}: To be confirmed"
+            )
+    else:
+        updated_brief += "\n- All generated questions answered."
+
+    return {
+        "original_request": request,
+        "confirmed_answers": confirmed_answers,
+        "unanswered_questions": unanswered_questions,
+        "editable_brief": updated_brief
+    }
+
+
+def apply_clarifications(request, answers):
+
+    if not isinstance(answers, dict):
+        raise ValueError("Answers must be provided as an object.")
+
+    if len(answers) > 30:
+        raise ValueError("Too many clarification answers.")
+
+    original = analyze_request(request)
+
+    valid_questions = {
+        item["id"]: item
+        for item in original["client_questions"]
+    }
+
+    if set(answers) - set(valid_questions):
+        raise ValueError("One or more question IDs are invalid.")
+
+    confirmed_answers = []
+    unanswered_questions = []
+
+    for question in original["client_questions"]:
+        question_id = question["id"]
+        answer = answers.get(question_id, "")
+
+        if not isinstance(answer, str):
+            raise ValueError("Answers must be text.")
+
+        answer = answer.strip()
+
+        if len(answer) > 1000:
+            raise ValueError("Answer is too long.")
+
+        if answer:
+            confirmed_answers.append({
+                "id": question_id,
+                "field": question["field"],
+                "answer": answer
+            })
+        else:
+            unanswered_questions.append(question)
+
+    answered_fields = {
+        item["field"] for item in confirmed_answers
+    }
+
+    lines = original["editable_brief"].splitlines()
+    filtered_lines = []
+
+    for line in lines:
+        if line.startswith("- ") and ": To be confirmed" in line:
+            field = line[2:].split(": To be confirmed")[0]
+
+            if field in answered_fields:
+                continue
+
+        filtered_lines.append(line)
+
+    updated_brief = "\n".join(filtered_lines)
+
+    updated_brief += "\n\n5. CLIENT CLARIFICATION RESPONSES"
+
+    for item in confirmed_answers:
+        updated_brief += f"\n- {item['field']}: {item['answer']}"
+
+    if not confirmed_answers:
+        updated_brief += "\n- No clarification answers provided."
+
+    updated_brief += "\n\n6. STILL TO BE CONFIRMED"
+
+    for item in unanswered_questions:
+        updated_brief += f"\n- {item['field']}: To be confirmed"
+
+    if not unanswered_questions:
+        updated_brief += "\n- All generated questions answered."
+
+    return {
+        "original_request": request,
+        "confirmed_answers": confirmed_answers,
+        "unanswered_questions": unanswered_questions,
+        "editable_brief": updated_brief
+    }
+

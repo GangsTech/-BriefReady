@@ -2,7 +2,8 @@
 import { useState } from "react";
 import {
   FileText, Sparkles, CheckCircle2, CircleHelp,
-  ClipboardList, Copy, RotateCcw, LoaderCircle
+  ClipboardList, Copy, RotateCcw, LoaderCircle,
+  Send
 } from "lucide-react";
 import "./App.css";
 
@@ -13,7 +14,11 @@ function App() {
   const [result, setResult] = useState(null);
   const [editedBrief, setEditedBrief] = useState("");
   const [loading, setLoading] = useState(false);
+  const [clarificationLoading, setClarificationLoading] = useState(false);
+  const [answers, setAnswers] = useState({});
   const [error, setError] = useState("");
+  const [clarificationError, setClarificationError] = useState("");
+  const [clarificationResult, setClarificationResult] = useState(null);
 
   async function analyseRequest() {
     if (request.trim().length < 10) {
@@ -23,7 +28,10 @@ function App() {
 
     setLoading(true);
     setError("");
+    setClarificationError("");
     setResult(null);
+    setAnswers({});
+    setClarificationResult(null);
 
     try {
       const response = await fetch(`${API_URL}/analyse`, {
@@ -42,12 +50,63 @@ function App() {
 
       setResult(data);
       setEditedBrief(data.editable_brief);
-    } catch (err) {
+    } catch {
       setError(
         "Could not connect to BriefReady. Check whether the backend is running."
       );
     } finally {
       setLoading(false);
+    }
+  }
+
+  function handleAnswerChange(questionId, value) {
+    setAnswers((previous) => ({
+      ...previous,
+      [questionId]: value
+    }));
+  }
+
+  async function submitClarifications() {
+    if (!result) return;
+
+    const submittedAnswers = Object.fromEntries(
+      Object.entries(answers).filter(([, value]) => value.trim() !== "")
+    );
+
+    if (Object.keys(submittedAnswers).length === 0) {
+      setClarificationError("Please answer at least one question.");
+      return;
+    }
+
+    setClarificationLoading(true);
+    setClarificationError("");
+
+    try {
+      const response = await fetch(`${API_URL}/clarify`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          request: result.original_request,
+          answers: submittedAnswers
+        })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || "Unable to submit answers.");
+      }
+
+      setClarificationResult(data);
+      setEditedBrief(data.editable_brief);
+    } catch (err) {
+      setClarificationError(
+        err.message || "Could not submit clarification answers."
+      );
+    } finally {
+      setClarificationLoading(false);
     }
   }
 
@@ -64,7 +123,10 @@ function App() {
     setRequest("");
     setResult(null);
     setEditedBrief("");
+    setAnswers({});
     setError("");
+    setClarificationError("");
+    setClarificationResult(null);
   }
 
   return (
@@ -123,7 +185,7 @@ function App() {
           <button
             className="analyse-button"
             onClick={analyseRequest}
-            disabled={loading}
+            disabled={loading || clarificationLoading}
           >
             {loading ? (
               <>
@@ -209,15 +271,76 @@ function App() {
 
             <div className="analysis-card">
               <h3><CircleHelp size={18} /> Questions for the client</h3>
+
               {result.client_questions.length ? (
-                result.client_questions.map((item, i) => (
-                  <div className="analysis-item" key={i}>
-                    <span className="priority">{item.priority}</span>
-                    <p>{item.question}</p>
-                    <small>{item.reason}</small>
-                  </div>
-                ))
-              ) : <p>No questions generated.</p>}
+                result.client_questions.map((item) => {
+                  const answered = clarificationResult?.confirmed_answers
+                    ?.some((answer) => answer.id === item.id);
+
+                  return (
+                    <div className="analysis-item" key={item.id}>
+                      <div className="question-heading">
+                        <span className="priority">{item.priority}</span>
+                        {answered && (
+                          <span className="answered-label">
+                            <CheckCircle2 size={14} /> Answered
+                          </span>
+                        )}
+                      </div>
+
+                      <p>{item.question}</p>
+                      <small>{item.reason}</small>
+
+                      <input
+                        className="answer-input"
+                        type="text"
+                        placeholder="Enter client's answer..."
+                        value={answers[item.id] || ""}
+                        onChange={(e) =>
+                          handleAnswerChange(item.id, e.target.value)
+                        }
+                        disabled={answered || clarificationLoading}
+                      />
+                    </div>
+                  );
+                })
+              ) : (
+                <p>No questions generated.</p>
+              )}
+
+              {clarificationResult && (
+                <p className="success-message">
+                  Successfully recorded{" "}
+                  {clarificationResult.confirmed_answers.length} answer(s).
+                  {" "}
+                  {clarificationResult.unanswered_questions.length} question(s)
+                  still pending.
+                </p>
+              )}
+
+              {clarificationError && (
+                <p className="error-message">{clarificationError}</p>
+              )}
+
+              {result.client_questions.length > 0 && (
+                <button
+                  className="submit-answers-button"
+                  onClick={submitClarifications}
+                  disabled={clarificationLoading}
+                >
+                  {clarificationLoading ? (
+                    <>
+                      <LoaderCircle className="spin" size={17} />
+                      Updating brief...
+                    </>
+                  ) : (
+                    <>
+                      <Send size={16} />
+                      Submit Answers
+                    </>
+                  )}
+                </button>
+              )}
             </div>
 
             <div className="analysis-card">

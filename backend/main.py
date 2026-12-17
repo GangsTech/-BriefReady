@@ -3,7 +3,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from analyzer import analyze_request
+from analyzer import analyze_request, apply_clarifications
 
 app = FastAPI(
     title="BriefReady API",
@@ -42,4 +42,21 @@ def analyse_project(data: ProjectRequest):
         raise HTTPException(
             status_code=500,
             detail="Unable to analyse this request."
+        )
+
+class ClarificationRequest(BaseModel):
+    request: str = Field(min_length=10, max_length=10000)
+    answers: dict[str, str]
+
+
+@app.post("/clarify")
+def clarify_project(data: ClarificationRequest):
+    try:
+        return apply_clarifications(data.request, data.answers)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to update the project brief."
         )
