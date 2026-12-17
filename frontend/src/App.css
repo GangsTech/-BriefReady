@@ -536,3 +536,32 @@ footer {
   line-height: 1.6;
 }
 
+/* Project Brief Version History */
+
+.version-history {
+  margin-top: 24px;
+}
+
+.version-history pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  padding: 14px;
+  border-radius: 8px;
+  background: #f5f7fa;
+  color: #263238;
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.version-history .analysis-item {
+  border-bottom: 1px solid #e5e7eb;
+  padding: 14px 0;
+}
+
+.version-history .analysis-item:last-child {
+  border-bottom: none;
+}
+

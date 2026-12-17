@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   FileText, Sparkles, CheckCircle2, CircleHelp,
   ClipboardList, Copy, RotateCcw, LoaderCircle,
@@ -19,6 +19,41 @@ function App() {
   const [error, setError] = useState("");
   const [clarificationError, setClarificationError] = useState("");
   const [clarificationResult, setClarificationResult] = useState(null);
+  const [versionHistory, setVersionHistory] = useState(() => {
+  try {
+    return JSON.parse(localStorage.getItem("briefReadyVersions")) || [];
+  } catch {
+    return [];
+  }
+});
+
+const [selectedVersion, setSelectedVersion] = useState(null);
+const [showVersionCompare, setShowVersionCompare] = useState(false);
+useEffect(() => {
+  localStorage.setItem(
+    "briefReadyVersions",
+    JSON.stringify(versionHistory)
+  );
+}, [versionHistory]);
+
+function saveBriefVersion(brief, label = "Manual Save") {
+  if (!brief.trim()) return;
+
+  const newVersion = {
+    id: Date.now(),
+    version: versionHistory.length + 1,
+    label,
+    brief,
+    savedAt: new Date().toLocaleString()
+  };
+
+  setVersionHistory((previous) => [
+    ...previous,
+    newVersion
+  ]);
+
+  setSelectedVersion(newVersion);
+}
 
   async function analyseRequest() {
     if (request.trim().length < 10) {
@@ -101,6 +136,7 @@ function App() {
 
       setClarificationResult(data);
       setEditedBrief(data.editable_brief);
+      saveBriefVersion(data.editable_brief, "Client Clarifications");
     } catch (err) {
       setClarificationError(
         err.message || "Could not submit clarification answers."
@@ -109,6 +145,15 @@ function App() {
       setClarificationLoading(false);
     }
   }
+  function viewVersion(version) {
+  setSelectedVersion(version);
+  setEditedBrief(version.brief);
+}
+
+function compareVersions() {
+  setShowVersionCompare((previous) => !previous);
+}
+  
 
   async function copyText(text) {
     try {
@@ -426,6 +471,78 @@ function App() {
                 <Copy size={16} /> Copy edited brief
               </button>
             </div>
+
+<div className="analysis-card version-history">
+  <h3><RotateCcw size={18} /> Project Brief Version History</h3>
+
+  <button
+    className="submit-answers-button"
+    onClick={() => saveBriefVersion(editedBrief, "Manual Save")}
+    disabled={!editedBrief.trim()}
+  >
+    Save Current Version
+  </button>
+
+  {versionHistory.length === 0 ? (
+    <p>No saved versions yet.</p>
+  ) : (
+    <>
+      {versionHistory.map((version) => (
+        <div className="analysis-item" key={version.id}>
+          <strong>
+            Version {version.version} — {version.label}
+          </strong>
+          <p>{version.savedAt}</p>
+
+          <button
+            className="copy-button"
+            onClick={() => {
+              console.log("Selected version:", version);
+              viewVersion(version);
+            }}
+          >
+            View this version
+          </button>
+        </div>
+      ))}
+
+      {versionHistory.length >= 2 && (
+        <button
+          className="copy-button"
+          onClick={compareVersions}
+        >
+          {showVersionCompare ? "Hide Comparison" : "Compare Versions"}
+        </button>
+      )}
+
+      {showVersionCompare && versionHistory.length >= 2 && (
+        <div className="analysis-grid">
+          <div className="analysis-card">
+            <h3>Selected Version</h3>
+            <p>
+              {(selectedVersion && selectedVersion.id !== versionHistory[versionHistory.length - 1].id)
+              ? selectedVersion.brief
+              : versionHistory[versionHistory.length - 2].brief}
+            </p>
+            <pre>{(selectedVersion && selectedVersion.id !== versionHistory[versionHistory.length - 1].id)
+            ? `Version ${selectedVersion.version}`
+             : `Version ${versionHistory[versionHistory.length - 2].version}`}
+            </pre>
+          </div>
+
+          <div className="analysis-card">
+            <h3>Latest Version</h3>
+            <p>
+              Version {versionHistory[versionHistory.length - 1].version}
+            </p>
+            <pre>{versionHistory[versionHistory.length - 1].brief}</pre>
+          </div>
+        </div>
+      )}
+    </>
+  )}
+</div>
+
           </section>
         )}
 
