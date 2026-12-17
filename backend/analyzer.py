@@ -293,11 +293,16 @@ def find_confirmed_requirements(request):
 
 
 
+
 def find_missing_decisions(request):
     missing = []
     request_lower = request.lower()
 
-    # Check whether payment functionality is excluded
+    detected_domains = detect_project_domain(request)
+    domain_names = [
+        item["domain"] for item in detected_domains
+    ]
+
     payment_excluded = bool(re.search(
         r"\b(?:exclude|excluded|without|no|not include|do not include)\b"
         r"[\s\w-]{0,40}\bpayments?\b",
@@ -316,9 +321,16 @@ def find_missing_decisions(request):
 
     for decision, questions in MISSING_DECISIONS.items():
 
-        # Skip payment questions if payment is excluded
         if decision == "Payment provider" and payment_excluded:
             continue
+
+        # Ask about delivery only for relevant project domains
+        if decision == "Delivery arrangements":
+            if domain_names and not any(
+                domain in ["Restaurant", "E-commerce"]
+                for domain in domain_names
+            ):
+                continue
 
         mentioned = any(
             keyword in request_lower
@@ -332,6 +344,7 @@ def find_missing_decisions(request):
             })
 
     return missing
+
 
 
 
