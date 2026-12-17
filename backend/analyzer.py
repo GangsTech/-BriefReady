@@ -70,6 +70,143 @@ REQUIREMENT_PATTERNS = {
     ]
 }
 
+# Domain-specific project identification
+DOMAIN_PATTERNS = {
+    "Restaurant": [
+        r"\brestaurant\b",
+        r"\bcafe\b",
+        r"\bfood\s+ordering\b"
+    ],
+    "E-commerce": [
+        r"\be-?commerce\b",
+        r"\bonline\s+store\b",
+        r"\bshopping\s+cart\b"
+    ],
+    "Education": [
+        r"\bschool\b",
+        r"\bcollege\b",
+        r"\bstudent\b",
+        r"\bcourse\b",
+        r"\be-learning\b"
+    ],
+    "Healthcare": [
+        r"\bhospital\b",
+        r"\bclinic\b",
+        r"\bpatient\b",
+        r"\bhealthcare\b"
+    ],
+    "Real Estate": [
+        r"\breal\s+estate\b",
+        r"\bproperty\b",
+        r"\bproperties\b"
+    ]
+}
+
+
+def detect_project_domain(request):
+    detected_domains = []
+
+    for domain, patterns in DOMAIN_PATTERNS.items():
+        for pattern in patterns:
+            match = re.search(pattern, request, re.IGNORECASE)
+
+            if match:
+                detected_domains.append({
+                    "domain": domain,
+                    "evidence": match.group()
+                })
+                break
+
+    return detected_domains
+
+
+# Feature dependency detection
+FEATURE_DEPENDENCIES = {
+    "Online ordering": {
+        "requires": ["Menu"],
+        "reason": "Customers need a menu or catalogue to place orders."
+    },
+    "Payment functionality": {
+        "requires": ["Payment provider"],
+        "reason": "Online payments require a selected payment provider."
+    },
+    "Delivery tracking": {
+        "requires": ["Delivery functionality"],
+        "reason": "Delivery tracking requires a delivery workflow."
+    },
+    "User authentication": {
+        "requires": ["Registration and login"],
+        "reason": "User authentication requires a registration and login flow."
+    },
+    "Booking functionality": {
+        "requires": ["Availability management"],
+        "reason": "Bookings require availability management."
+    }
+}
+
+
+def find_feature_dependencies(request, confirmed):
+    detected = {
+        item["requirement"] for item in confirmed
+    }
+
+    dependencies = []
+
+    for feature, details in FEATURE_DEPENDENCIES.items():
+        if feature in detected:
+            for dependency in details["requires"]:
+                dependencies.append({
+                    "feature": feature,
+                    "required_dependency": dependency,
+                    "reason": details["reason"],
+                    "status": "Needs confirmation"
+                })
+
+    return dependencies
+
+
+# Scope boundary detection
+
+def find_scope_boundaries(request):
+    patterns = [
+        r"\b(?:not included|excluded|exclude|out of scope|do not include|without)\b\s+(?:the\s+)?[\w\s-]+?(?=[.!?,;\n]|$)"
+    ]
+
+    boundaries = []
+
+    for pattern in patterns:
+        for match in re.finditer(pattern, request, re.IGNORECASE):
+            boundaries.append({
+                "phrase": match.group().strip(),
+                "evidence": match.group().strip(),
+                "status": "Explicitly mentioned"
+            })
+
+    return boundaries
+
+
+
+# Measurable acceptance criteria detection
+def find_acceptance_criteria(request):
+    patterns = [
+        r"\b\d+\s*(?:seconds?|minutes?|hours?|days?|weeks?|months?|%)\b",
+        r"\b\d+\s*(?:users?|customers?|products?|items?|pages?|screens?)\b",
+        r"\b\d+\s*(?:times?|attempts?)\b"
+    ]
+
+    criteria = []
+
+    for pattern in patterns:
+        for match in re.finditer(pattern, request, re.IGNORECASE):
+            criteria.append({
+                "criterion": match.group(),
+                "evidence": match.group(),
+                "status": "Explicitly specified"
+            })
+
+    return criteria
+
+
 
 # Decisions that commonly need clarification
 MISSING_DECISIONS = {
@@ -114,21 +251,45 @@ def find_vague_terms(request):
     return results
 
 
+
 def find_confirmed_requirements(request):
     confirmed = []
 
     for requirement, patterns in REQUIREMENT_PATTERNS.items():
         for pattern in patterns:
-            match = re.search(pattern, request, re.IGNORECASE)
+            for match in re.finditer(
+                pattern, request, re.IGNORECASE
+            ):
+                start = match.start()
 
-            if match:
+                preceding_text = request[max(0, start - 35):start]
+
+                exclusion_pattern = (
+                    r"\b(?:not|no|exclude|excluded|without|"
+                    r"out\s+of\s+scope|do\s+not\s+include)\b"
+                    r"[\s\w-]*$"
+                )
+
+                if re.search(
+                    exclusion_pattern,
+                    preceding_text,
+                    re.IGNORECASE
+                ):
+                    continue
+
                 confirmed.append({
                     "requirement": requirement,
                     "evidence": match.group()
                 })
                 break
 
+            else:
+                continue
+
+            break
+
     return confirmed
+
 
 
 def find_missing_decisions(request):
@@ -282,11 +443,25 @@ def generate_draft(request, confirmed, vague, missing):
 
 
 
+
 def analyze_request(request):
     confirmed = find_confirmed_requirements(request)
     vague = find_vague_terms(request)
     missing = find_missing_decisions(request)
 
+    # Advanced requirement intelligence
+    domains = detect_project_domain(request)
+
+    dependencies = find_feature_dependencies(
+        request,
+        confirmed
+    )
+
+    scope_boundaries = find_scope_boundaries(request)
+
+    acceptance_criteria = find_acceptance_criteria(request)
+
+    # Existing features
     deliverables = find_deliverables(confirmed)
     questions = generate_client_questions(vague, missing)
 
@@ -299,13 +474,18 @@ def analyze_request(request):
 
     return {
         "original_request": request,
+        "project_domains": domains,
         "confirmed_requirements": confirmed,
         "unclear_requirements": vague,
         "missing_decisions": missing,
+        "feature_dependencies": dependencies,
+        "scope_boundaries": scope_boundaries,
+        "acceptance_criteria": acceptance_criteria,
         "deliverables_checklist": deliverables,
         "client_questions": questions,
         "editable_brief": draft
     }
+
 
 
 def apply_clarifications(request, answers):

@@ -3,7 +3,7 @@ import { useState } from "react";
 import {
   FileText, Sparkles, CheckCircle2, CircleHelp,
   ClipboardList, Copy, RotateCcw, LoaderCircle,
-  Send
+  Send, Layers, Link2, ShieldCheck, Gauge
 } from "lucide-react";
 import "./App.css";
 
@@ -219,6 +219,22 @@ function App() {
               <p>{result.original_request}</p>
             </div>
 
+            {/* ADVANCED INTELLIGENCE: PROJECT DOMAIN */}
+            <div className="analysis-card">
+              <h3><Layers size={18} /> Detected project domain</h3>
+
+              {result.project_domains?.length ? (
+                result.project_domains.map((item, i) => (
+                  <div className="analysis-item" key={i}>
+                    <strong>{item.domain}</strong>
+                    <p>Detected from: "{item.evidence}"</p>
+                  </div>
+                ))
+              ) : (
+                <p>No specific project domain identified.</p>
+              )}
+            </div>
+
             <div className="analysis-grid">
               <div className="analysis-card confirmed">
                 <h3><CheckCircle2 size={18} /> Confirmed requirements</h3>
@@ -255,6 +271,59 @@ function App() {
                   </div>
                 ))
               ) : <p>No additional decisions identified.</p>}
+            </div>
+
+            {/* ADVANCED INTELLIGENCE: FEATURE DEPENDENCIES */}
+            <div className="analysis-card">
+              <h3><Link2 size={18} /> Feature dependencies</h3>
+
+              {result.feature_dependencies?.length ? (
+                result.feature_dependencies.map((item, i) => (
+                  <div className="analysis-item" key={i}>
+                    <strong>{item.feature}</strong>
+                    <p>Requires: {item.required_dependency}</p>
+                    <p>{item.reason}</p>
+                    <span className="priority">{item.status}</span>
+                  </div>
+                ))
+              ) : (
+                <p>No additional feature dependencies identified.</p>
+              )}
+            </div>
+
+            {/* ADVANCED INTELLIGENCE: SCOPE BOUNDARIES */}
+            <div className="analysis-card">
+              <h3><ShieldCheck size={18} /> Scope boundaries</h3>
+
+              {result.scope_boundaries?.length ? (
+                result.scope_boundaries.map((item, i) => (
+                  <div className="analysis-item" key={i}>
+                    <strong>{item.evidence}</strong>
+                    <p>Status: {item.status}</p>
+                  </div>
+                ))
+              ) : (
+                <p>No explicit scope exclusions identified.</p>
+              )}
+            </div>
+
+            {/* ADVANCED INTELLIGENCE: ACCEPTANCE CRITERIA */}
+            <div className="analysis-card">
+              <h3><Gauge size={18} /> Measurable acceptance criteria</h3>
+
+              {result.acceptance_criteria?.length ? (
+                result.acceptance_criteria.map((item, i) => (
+                  <div className="analysis-item" key={i}>
+                    <strong>{item.criterion}</strong>
+                    <p>Status: {item.status}</p>
+                  </div>
+                ))
+              ) : (
+                <p>
+                  No measurable acceptance criteria specified.
+                  Ask the client to provide measurable targets.
+                </p>
+              )}
             </div>
 
             <div className="analysis-card">
